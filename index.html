@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Warna Kilat — Zenoners Games</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;background:#0a0618;overflow:hidden;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+#wrap{position:relative;width:100%;height:100%;max-width:520px;margin:0 auto;background:#0a0618}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:8px 64px 8px 64px;color:#fff;font-weight:800;font-size:16px;text-shadow:2px 2px 0 #000;pointer-events:none;z-index:5;text-align:center}
+#hud .lab{color:#ffd93d;font-size:11px;letter-spacing:1px}
+.topbtn{position:absolute;top:8px;z-index:7;width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(21,14,46,.65);color:#fff;font-size:18px;cursor:pointer}
+#mute{right:10px}#pauseBtn{left:10px}
+#overlay{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,6,24,.78);color:#fff;text-align:center;padding:22px}
+#overlay h1{font-size:32px;letter-spacing:1px;color:#39ff9c;text-shadow:0 0 14px rgba(57,255,156,.6),3px 3px 0 #000;margin-bottom:10px;line-height:1.15}
+#overlay p{font-size:15px;line-height:1.55;color:#e8e6ff;max-width:380px;margin-bottom:14px}
+#overlay .ctl{font-size:13px;color:#a79fd6}
+#overlay button{background:#39ff9c;color:#04240f;border:0;border-radius:12px;padding:14px 36px;font-size:18px;font-weight:800;cursor:pointer;box-shadow:0 4px 0 #1d9e5f}
+#overlay button:active{transform:translateY(3px);box-shadow:0 1px 0 #1d9e5f}
+.hidden{display:none!important}
+</style></head><body>
+<div id="wrap">
+<canvas id="cv" width="480" height="600"></canvas>
+<div id="hud"><div><div class="lab">SKOR</div><div id="hScore">0</div></div>
+<div><div class="lab" id="hInfoLab">INFO</div><div id="hInfo">-</div></div>
+<div><div class="lab">TERBAIK</div><div id="hBest">0</div></div></div>
+<button class="topbtn" id="pauseBtn" title="Jeda">⏸</button>
+<button class="topbtn" id="mute" title="Suara">🔊</button>
+<div id="overlay"><h1 id="ovTitle"></h1><p id="ovText"></p><p class="ctl" id="ovCtl"></p>
+<button id="btnStart">▶ MAIN</button><p id="ovBest" style="margin-top:14px;font-size:13px;color:#ffd93d"></p></div>
+</div>
+<script>
+'use strict';
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=480,H=600;
+var SLUG='warna-kilat',state='menu',score=0,best=+(localStorage.getItem('zg-'+SLUG)||0),muted=false,AC=null,keys={};
+document.getElementById('hBest').textContent=best;
+function beep(f,d,type){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();var o=AC.createOscillator(),g=AC.createGain();o.type=type||'square';o.frequency.value=f;g.gain.setValueAtTime(.07,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+(d||.09));o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+(d||.09));}catch(e){}}
+function jingle(win){var n=win?[523,659,784,1047]:[392,330,262,196];n.forEach(function(f,i){setTimeout(function(){beep(f,.16)},i*130)});}
+function setScore(v){score=v;document.getElementById('hScore').textContent=score;}
+function addScore(v){setScore(score+v);}
+function setInfo(lab,v){document.getElementById('hInfoLab').textContent=lab;document.getElementById('hInfo').textContent=v;}
+function rr(x,y,w,h,r,fill){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}}
+function txt(s,x,y,size,color,align){ctx.fillStyle=color||'#fff';ctx.font='800 '+(size||16)+'px "Segoe UI",Roboto,Arial,sans-serif';ctx.textAlign=align||'center';ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function bg(){var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#150e2e');g.addColorStop(1,'#0a0618');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+for(var i=0;i<40;i++){ctx.fillStyle='rgba(255,255,255,'+(0.12+((i*37)%10)/40)+')';ctx.fillRect((i*97)%W,(i*61)%H,2,2);}}
+function showOverlay(title,text,btn){document.getElementById('ovTitle').innerHTML=title;document.getElementById('ovText').innerHTML=text;
+document.getElementById('ovCtl').innerHTML=GAME.ctl;document.getElementById('btnStart').textContent=btn;
+document.getElementById('ovBest').textContent=best>0?'🏆 Skor terbaik: '+best:'';document.getElementById('overlay').classList.remove('hidden');}
+function hideOverlay(){document.getElementById('overlay').classList.add('hidden');}
+function startGame(){setScore(0);GAME.reset();state='play';hideOverlay();beep(660,.08);}
+function endGame(title,msg,win){state='over';if(score>best){best=score;localStorage.setItem('zg-'+SLUG,best);document.getElementById('hBest').textContent=best;}
+jingle(!!win);showOverlay(title,msg+'<br><br>⭐ Skor kamu: <b>'+score+'</b>','↻ MAIN LAGI');}
+function togglePause(){if(state==='play'){state='pause';showOverlay('⏸ JEDA','Istirahat dulu sebentar. Skor kamu aman!','▶ LANJUT');}
+else if(state==='pause'){state='play';hideOverlay();}}
+document.getElementById('btnStart').addEventListener('click',function(){if(state==='pause')togglePause();else startGame();});
+document.getElementById('pauseBtn').addEventListener('click',togglePause);
+document.getElementById('mute').addEventListener('click',function(){muted=!muted;this.textContent=muted?'🔇':'🔊';});
+function pos(e){var r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+cv.addEventListener('pointerdown',function(e){e.preventDefault();var p=pos(e);if(state==='play'&&GAME.tap)GAME.tap(p.x,p.y);});
+cv.addEventListener('pointermove',function(e){var p=pos(e);if(state==='play'&&GAME.move)GAME.move(p.x,p.y);});
+cv.addEventListener('pointerup',function(e){var p=pos(e);if(state==='play'&&GAME.up)GAME.up(p.x,p.y);});
+document.addEventListener('keydown',function(e){var k=e.key.toLowerCase();keys[k]=true;
+if([' ','arrowup','arrowdown','arrowleft','arrowright'].indexOf(k)>=0)e.preventDefault();
+if(k==='p'||k==='escape'){togglePause();return;}
+if(k==='m'){document.getElementById('mute').click();return;}
+if(state!=='play'&&state!=='pause'&&(k===' '||k==='enter')){startGame();return;}
+if(state==='play'&&GAME.key)GAME.key(k);});
+document.addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false;});
+var GAME_DESC="Tulisan warnanya menipu! Tekan warna tinta yang kamu lihat, bukan yang dibaca. 45 detik, secepat mungkin!";
+
+var GAME={title:'🌈 WARNA KILAT',desc:'Tulisan akan menipumu! Tekan tombol <b>warna tinta</b> yang kamu lihat, <b>bukan</b> kata yang dibaca. Kamu punya 45 detik — benar +10, salah −5 dan waktu berkurang!',
+ctl:'HP: ketuk tombol warna &nbsp;•&nbsp; Komputer: tombol 1–4 &nbsp;•&nbsp; P = jeda',
+cols:[{n:'MERAH',c:'#ff4757'},{n:'BIRU',c:'#37e6ff'},{n:'HIJAU',c:'#39ff9c'},{n:'KUNING',c:'#ffd93d'},{n:'UNGU',c:'#b26bff'},{n:'ORANYE',c:'#ff9f43'}],
+word:0,ink:0,opts:[],time:45,flash:0,flashOk:false,streak:0,
+reset:function(){this.time=45;this.streak=0;this.next();setInfo('WAKTU','45');},
+next:function(){this.word=Math.floor(Math.random()*6);do{this.ink=Math.floor(Math.random()*6);}while(this.ink===this.word);
+var pool=[this.ink];while(pool.length<4){var v=Math.floor(Math.random()*6);if(pool.indexOf(v)<0)pool.push(v);}
+for(var i=3;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=pool[i];pool[i]=pool[j];pool[j]=t;}this.opts=pool;},
+pick:function(i){if(i===this.ink){this.streak++;addScore(10+(this.streak>=5?5:0));this.flashOk=true;beep(880,.07);}
+else{this.streak=0;addScore(-5);this.time=Math.max(0,this.time-2);this.flashOk=false;beep(200,.15,'sawtooth');}
+this.flash=.25;this.next();},
+update:function(dt){this.time-=dt;this.flash=Math.max(0,this.flash-dt);setInfo('WAKTU',Math.ceil(this.time));
+if(this.time<=0)endGame('⏰ WAKTU HABIS!','Otakmu sudah dipaksa melawan matamu sendiri. Berani coba lagi dan kalahkan skormu?',score>=200);},
+tap:function(x,y){for(var i=0;i<4;i++){var bx=40+(i%2)*210,by=380+Math.floor(i/2)*86;
+if(x>bx&&x<bx+190&&y>by&&y<by+70)this.pick(this.opts[i]);}},
+key:function(k){var n=parseInt(k);if(n>=1&&n<=4)this.pick(this.opts[n-1]);},
+draw:function(){txt('Tekan warna TINTA-nya, bukan tulisannya!',W/2,96,16,'#a79fd6');
+if(this.flash>0){rr(60,140,360,170,18,this.flashOk?'rgba(57,255,156,.18)':'rgba(255,71,87,.22)');}
+txt(this.cols[this.word].n,W/2,228,64,this.cols[this.ink].c);
+txt('🔥 Runtun benar: '+this.streak,W/2,340,17,'#ffd93d');
+for(var i=0;i<4;i++){var bx=40+(i%2)*210,by=380+Math.floor(i/2)*86,col=this.cols[this.opts[i]];
+rr(bx,by,190,70,14,col.c);txt((i+1)+'. '+col.n,bx+95,by+36,20,'#14082b');}}};
+
+showOverlay(GAME.title,GAME.desc,'▶ MAIN');
+if(location.search.indexOf('auto=1')>=0)startGame();
+var last=performance.now();
+function loop(now){var dt=Math.min(.05,(now-last)/1000);last=now;
+if(state==='play'&&GAME.update)GAME.update(dt);
+bg();if(GAME.draw)GAME.draw();
+if(state==='pause')txt('⏸',W/2,H/2,60,'#ffd93d');
+requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+</script></body></html>
